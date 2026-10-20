@@ -592,3 +592,11 @@ def test_2020_through_2022_and_prior_holidays(day_status):
         minute = int(expected_status[2:4])
         assert s["market_open"] == day_ts + Day(-1) + Hour(17)
         assert s["market_close"] == day_ts + Day(0) + Hour(hour) + Minute(minute)
+
+
+def test_2018_12_05_national_day_of_mourning_has_no_session():
+    schedule = CMEGlobexFixedIncomeCalendar().schedule("2018-12-03", "2018-12-07", tz=TZ)
+    assert pd.Timestamp("2018-12-05") not in schedule.index
+    # Tuesday's 16:00 close to Thursday's session, which opens Wednesday 17:00
+    assert schedule.loc["2018-12-04", "market_close"] == pd.Timestamp("2018-12-04 16:00", tz=TZ)
+    assert schedule.loc["2018-12-06", "market_open"] == pd.Timestamp("2018-12-05 17:00", tz=TZ)

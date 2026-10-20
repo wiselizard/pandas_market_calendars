@@ -614,7 +614,9 @@ def test_2020_through_2022_and_prior_holidays(day_status):
     if expected_status == "open":
         s = schedule.loc[day_str]
         assert s["market_open"] == day_ts + Day(-1) + Hour(17) + Minute(0)
-        assert s["market_close"] == day_ts + Day(0) + Hour(16) + Minute(0)
+        # equity index traded to 16:15 until 2015-09-18
+        close_minute = 15 if day_str < "2015-09-21" else 0
+        assert s["market_close"] == day_ts + Day(0) + Hour(16) + Minute(close_minute)
     elif expected_status == "closed":
         assert day_ts.tz_localize(None) not in schedule.index
     else:
@@ -623,3 +625,60 @@ def test_2020_through_2022_and_prior_holidays(day_status):
         minute = int(expected_status[2:4])
         assert s["market_open"] == day_ts + Day(-1) + Hour(17)
         assert s["market_close"] == day_ts + Day(0) + Hour(hour) + Minute(minute)
+
+
+@pytest.mark.parametrize(
+    "day, close",
+    [
+        ("2015-09-17", "16:15"),
+        ("2015-09-18", "16:15"),  # the last session to 16:15
+        ("2015-09-21", "16:00"),  # the first to 16:00
+        ("2015-09-22", "16:00"),
+    ],
+)
+def test_close_moved_from_1615_to_1600_in_september_2015(day, close):
+    schedule = CMEGlobexEquitiesExchangeCalendar().schedule("2015-09-01", "2015-09-30", tz=TZ)
+    assert schedule.loc[day, "market_close"] == pd.Timestamp(f"{day} {close}", tz=TZ)
+
+
+@pytest.mark.parametrize(
+    "day, has_break",
+    [
+        ("2021-06-24", True),
+        ("2021-06-25", True),  # the last session with the halt
+        ("2021-06-28", False),  # the first without
+        ("2021-06-29", False),
+    ],
+)
+def test_1515_halt_ended_in_june_2021(day, has_break):
+    # the default schedule, as a consumer reading the breaks calls it
+    schedule = CMEGlobexEquitiesExchangeCalendar().schedule("2021-06-01", "2021-06-30", tz=TZ)
+    row = schedule.loc[day]
+    if has_break:
+        assert row["break_start"] == pd.Timestamp(f"{day} 15:15", tz=TZ)
+        assert row["break_end"] == pd.Timestamp(f"{day} 15:30", tz=TZ)
+    else:
+        # the library shows an abolished break as an empty one
+        assert row["break_start"] == row["break_end"] == pd.Timestamp(f"{day} 15:30", tz=TZ)
+
+
+@pytest.mark.parametrize("day", ["2012-03-14", "2018-12-04", "2020-06-01"])
+def test_1515_halt_in_years_before_2021(day):
+    row = CMEGlobexEquitiesExchangeCalendar().schedule(day, day, tz=TZ).loc[day]
+    assert row["break_start"] == pd.Timestamp(f"{day} 15:15", tz=TZ)
+    assert row["break_end"] == pd.Timestamp(f"{day} 15:30", tz=TZ)
+
+
+@pytest.mark.parametrize("day", ["2022-03-14", "2024-06-03"])
+def test_no_1515_halt_in_years_after_2021(day):
+    row = CMEGlobexEquitiesExchangeCalendar().schedule(day, day, tz=TZ).loc[day]
+    assert row["break_start"] == row["break_end"] == pd.Timestamp(f"{day} 15:30", tz=TZ)
+
+
+def test_2018_12_05_national_day_of_mourning_closes_at_0830():
+    schedule = CMEGlobexEquitiesExchangeCalendar().schedule("2018-12-03", "2018-12-07", tz=TZ)
+    assert schedule.loc["2018-12-04", "market_close"] == pd.Timestamp("2018-12-04 16:00", tz=TZ)
+    assert schedule.loc["2018-12-05", "market_open"] == pd.Timestamp("2018-12-04 17:00", tz=TZ)
+    assert schedule.loc["2018-12-05", "market_close"] == pd.Timestamp("2018-12-05 08:30", tz=TZ)
+    assert schedule.loc["2018-12-06", "market_open"] == pd.Timestamp("2018-12-05 17:00", tz=TZ)
+    assert schedule.loc["2018-12-06", "market_close"] == pd.Timestamp("2018-12-06 16:00", tz=TZ)

@@ -1,6 +1,7 @@
 from datetime import time
 from typing import Any, List
 
+import pandas as pd
 from pandas.tseries.holiday import AbstractHolidayCalendar
 
 from pandas_market_calendars.holidays.cme import (
@@ -69,6 +70,11 @@ class CMEGlobexFixedIncomeCalendar(CMEGlobexBaseExchangeCalendar):
                 Christmas,
             ]
         )
+
+    @property
+    def adhoc_holidays(self) -> List[Any]:
+        # 2018-12-05, the national day of mourning: no session from 2018-12-04 16:00 to 2018-12-05 17:00.
+        return [pd.Timestamp("2018-12-05")]
 
     @property
     def special_closes_adhoc(self) -> List[Any]:

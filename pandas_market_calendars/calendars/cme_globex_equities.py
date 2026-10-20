@@ -42,7 +42,14 @@ class CMEGlobexEquitiesExchangeCalendar(CMEGlobexBaseExchangeCalendar):
 
     regular_market_times = {
         "market_open": ((None, time(17), -1),),  # offset by -1 day
-        "market_close": ((None, time(16)),),
+        # Equity index traded to 16:15 until 2015-09-18 and to 16:00 from 2015-09-21.
+        "market_close": ((None, time(16, 15)), ("2015-09-21", time(16))),
+        # The daily 15:15-15:30 halt ended with the session of 2021-06-25; Globex has traded
+        # through it from 2021-06-28, which the calendar shows as an empty break at 15:30. A
+        # trailing None time would instead carry the 15:15-15:30 break on past that date, and a
+        # time at or after the close would drop the columns from the default schedule.
+        "break_start": ((None, time(15, 15)), ("2021-06-28", time(15, 30))),
+        "break_end": ((None, time(15, 30)), ("2021-06-28", time(15, 30))),
     }
 
     @property
@@ -68,6 +75,11 @@ class CMEGlobexEquitiesExchangeCalendar(CMEGlobexBaseExchangeCalendar):
                 Christmas,
             ]
         )
+
+    @property
+    def special_closes_adhoc(self) -> List[Any]:
+        # 2018-12-05, the national day of mourning: equity index stopped at 08:30.
+        return [(time(8, 30), ["2018-12-05"])]
 
     @property
     def special_closes(self) -> List[Any]:
